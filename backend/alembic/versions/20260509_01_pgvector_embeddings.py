@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "20260509_01_pgvector_embeddings"
-down_revision = None
+down_revision = "20260501_00_core_schema"
 branch_labels = None
 depends_on = None
 

@@ -131,7 +131,7 @@ def test_init_upload_returns_500_when_signing_fails(client):
             raise RuntimeError("signing service offline")
 
     with patch.object(routes_upload, "get_object_store", return_value=_BrokenStore()), \
-         patch.object(routes_upload, "_is_gcs_backend", return_value=True):
+         patch.object(routes_upload, "uses_signed_storage", return_value=True):
         res = client.post("/api/uploads/init", json=_payload())
 
     assert res.status_code == 500
@@ -222,14 +222,14 @@ def test_local_direct_put_rejects_path_traversal(client):
 
 
 def test_local_direct_put_disabled_in_gcs_mode(client):
-    with patch.object(routes_upload, "_is_gcs_backend", return_value=True):
+    with patch.object(routes_upload, "uses_signed_storage", return_value=True):
         res = client.put(
             "/api/uploads/direct/originals/abc/test.mp4",
             content=b"x",
             headers={"Content-Type": "video/mp4"},
         )
     assert res.status_code == 400
-    assert "signed gcs url" in res.json()["detail"].lower()
+    assert "signed storage url" in res.json()["detail"].lower()
 
 
 def test_complete_upload_happy_path_creates_processing_job(client, db_session):

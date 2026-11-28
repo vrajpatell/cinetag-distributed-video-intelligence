@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from app.api.pagination import paginate_sa_query
 from app.core.auth import RequireReviewerOrAdmin
-from app.core.config import settings
 from app.db.models import (
     AuditLog,
     FrameSample,
@@ -28,7 +27,7 @@ from app.media.urls import (
     media_fields_for_video,
     preview_storage_key,
 )
-from app.storage import get_object_store
+from app.storage import get_object_store, uses_signed_storage
 from app.storage.local_store import LocalStore, UnsafeStorageKey
 
 router = APIRouter(prefix="/videos")
@@ -47,10 +46,6 @@ _STREAM_CHUNK_BYTES = 1024 * 1024
 # Statuses where the original media object is guaranteed not to exist yet.
 # We refuse playback rather than returning a URL that would 404 from GCS.
 _NON_PLAYABLE_VIDEO_STATUSES = {"upload_pending", "failed"}
-
-
-def _is_gcs_backend() -> bool:
-    return settings.storage_backend == "gcs"
 
 
 def _guess_video_content_type(storage_key: str | None) -> str:
@@ -335,7 +330,7 @@ def get_playback(
             detail="Original media is not present in storage yet",
         )
 
-    if _is_gcs_backend():
+    if uses_signed_storage():
         try:
             playback_url = store.generate_signed_url(
                 video.storage_key,
@@ -468,13 +463,13 @@ def stream_video(
     db: Session = Depends(get_db),
 ):
     """Range-aware streaming of the original MP4 (local dev only)."""
-    if _is_gcs_backend():
+    if uses_signed_storage():
         # Production should always go via the signed URL returned by /playback.
         # Refusing here surfaces misconfiguration loudly instead of silently
         # routing all video traffic through Cloud Run.
         raise HTTPException(
             status_code=400,
-            detail="Stream endpoint is disabled when GCS backend is active",
+            detail="Stream endpoint is disabled when signed object storage is active",
         )
 
     video = db.get(VideoAsset, video_id)
@@ -536,10 +531,10 @@ def stream_frame_image(
     In GCS deployments the poster URL is a signed GCS URL and this endpoint
     is not reached.
     """
-    if _is_gcs_backend():
+    if uses_signed_storage():
         raise HTTPException(
             status_code=400,
-            detail="Frame stream endpoint is disabled when GCS backend is active",
+            detail="Frame stream endpoint is disabled when signed object storage is active",
         )
     frame = db.get(FrameSample, frame_id)
     if not frame or not frame.storage_key:
@@ -569,10 +564,10 @@ def stream_preview_clip(
     db: Session = Depends(get_db),
 ):
     """Range-aware streaming of the short preview MP4 (local dev only)."""
-    if _is_gcs_backend():
+    if uses_signed_storage():
         raise HTTPException(
             status_code=400,
-            detail="Preview stream endpoint is disabled when GCS backend is active",
+            detail="Preview stream endpoint is disabled when signed object storage is active",
         )
 
     video = db.get(VideoAsset, video_id)

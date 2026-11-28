@@ -1,0 +1,159 @@
+name: cinetag-selfhost
+x-app: &app
+  build:
+    context: ./backend
+    args:
+      BACKEND_EXTRAS: s3,local-ml
+  image: cinetag-backend:selfhost
+  environment:
+    APP_ENV: selfhost
+    CINETAG_SECRETS_DIR: /run/secrets
+    STORAGE_BACKEND: s3
+    S3_ENDPOINT_URL: http://storage:8333
+    S3_PUBLIC_ENDPOINT_URL: https://${MEDIA_DOMAIN:?Set MEDIA_DOMAIN}
+    S3_BUCKET: cinetag-media
+    S3_ACCESS_KEY: cinetag
+    QUEUE_BACKEND: celery
+    REDIS_URL: redis://valkey:6379/0
+    CORS_ALLOWED_ORIGINS: ${WEB_ORIGIN:?Set WEB_ORIGIN}
+    LLM_PROVIDER: ollama
+    VISION_PROVIDER: ollama
+    EMBEDDING_PROVIDER: ollama
+    TRANSCRIPTION_PROVIDER: faster_whisper
+    OLLAMA_BASE_URL: http://ollama:11434
+    PROVIDER_STRICT: "true"
+    MEDIA_STRICT: "true"
+    HF_HOME: /home/appuser/.cache/huggingface
+  secrets: [database_password, valkey_password, s3_secret_key]
+  logging: &logs
+    driver: local
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: cinetag
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+    secrets: [postgres_admin_password, database_password]
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./infra/selfhost/init-postgres.sh:/docker-entrypoint-initdb.d/10-cinetag.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "cinetag"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *logs
+  valkey:
+    image: valkey/valkey:8.1.5-alpine
+    restart: unless-stopped
+    command: [sh, -ec, 'printf "requirepass %s\n" "$$(cat /run/secrets/valkey_password)" | valkey-server - --appendonly yes']
+    secrets: [valkey_password]
+    volumes: [queue:/data]
+    healthcheck:
+      test: [CMD-SHELL, 'VALKEYCLI_AUTH="$$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *logs
+  storage:
+    image: chrislusf/seaweedfs:4.55
+    restart: unless-stopped
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        export AWS_ACCESS_KEY_ID=cinetag AWS_SECRET_ACCESS_KEY="$$(cat /run/secrets/s3_secret_key)"
+        exec weed mini -dir=/data -ip=storage -ip.bind=0.0.0.0 -bucket=cinetag-media -admin.ui=false -s3.allowedOrigins="$$WEB_ORIGIN"
+    environment:
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN}
+    secrets: [s3_secret_key]
+    volumes: [media:/data]
+    logging: *logs
+  ollama:
+    image: ollama/ollama:0.11.10
+    restart: unless-stopped
+    volumes: [models:/root/.ollama]
+    healthcheck:
+      test: [CMD, ollama, list]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    logging: *logs
+  model-init:
+    image: ollama/ollama:0.11.10
+    entrypoint: [/bin/sh, -ec]
+    command: ["ollama pull qwen2:1.5b && ollama pull all-minilm && ollama pull granite3.2-vision:2b"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    depends_on:
+      ollama: {condition: service_healthy}
+    logging: *logs
+  migrate:
+    <<: *app
+    command: [python, scripts/run_migrations.py]
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    <<: *app
+    restart: unless-stopped
+    secrets: [database_password, valkey_password, s3_secret_key, admin_api_key, reviewer_api_key, service_api_key, metrics_api_key]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      storage: {condition: service_started}
+      valkey: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+  worker:
+    <<: *app
+    restart: unless-stopped
+    command: [python, -m, app.workers.worker_main]
+    volumes: [whisper:/home/appuser/.cache/huggingface]
+    depends_on:
+      api: {condition: service_healthy}
+      model-init: {condition: service_completed_successfully}
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN}
+      MEDIA_DOMAIN: ${MEDIA_DOMAIN:?Set MEDIA_DOMAIN}
+    volumes:
+      - ./infra/selfhost/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    depends_on:
+      api: {condition: service_healthy}
+    logging: *logs
+  prometheus:
+    image: prom/prometheus:v3.4.2
+    restart: unless-stopped
+    secrets: [metrics_api_key]
+    volumes:
+      - ./infra/selfhost/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metrics:/prometheus
+    logging: *logs
+
+secrets:
+  metrics_api_key: {environment: METRICS_API_KEY}
+  postgres_admin_password: {environment: POSTGRES_ADMIN_PASSWORD}
+  database_password: {environment: DATABASE_PASSWORD}
+  valkey_password: {environment: VALKEY_PASSWORD}
+  s3_secret_key: {environment: S3_SECRET_KEY}
+  admin_api_key: {environment: ADMIN_API_KEY}
+  reviewer_api_key: {environment: REVIEWER_API_KEY}
+  service_api_key: {environment: SERVICE_API_KEY}
+volumes:
+  database:
+  queue:
+  media:
+  models:
+  whisper:
+  certificates:
+  caddy_config:
+  metrics:

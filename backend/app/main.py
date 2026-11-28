@@ -25,7 +25,7 @@ from app.api import (  # noqa: E402
     routes_upload,
     routes_videos,
 )
-from app.core.auth import roles_for_api_key  # noqa: E402
+from app.core.auth import permits_request  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.db.session import get_engine  # noqa: E402
 from app.observability.metrics import (  # noqa: E402
@@ -72,7 +72,7 @@ class ApiAccessMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         public_probe = request.method in {"GET", "HEAD"} and request.url.path in {"/health", "/ready"}
         protected = settings.authentication_required and not public_probe
-        if protected and not roles_for_api_key(request.headers.get("X-API-Key")):
+        if protected and not permits_request(request.headers.get("X-API-Key"), request.method, request.url.path):
             auth_failures_total.inc()
             response = JSONResponse({"detail": "Unauthorized"}, status_code=401)
         else:

@@ -69,3 +69,14 @@ def test_preflight_permits_auth_header_without_releasing_data(client, protected)
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
     assert client.get("/api/videos", headers={"Origin": "http://localhost:3000"}).status_code == 401
+
+
+def test_selfhost_metrics_credentials_are_limited_to_scrapes(client, protected, monkeypatch):
+    monkeypatch.setattr(protected, "app_env", "selfhost")
+    monkeypatch.setattr(protected, "auth_enabled", False)
+    monkeypatch.setattr(protected, "metrics_api_key", "scrape-only")
+    headers = {"X-API-Key": "scrape-only"}
+    assert client.get("/metrics", headers=headers).status_code == 200
+    assert client.get("/api/videos", headers=headers).status_code == 401
+    assert client.post("/api/uploads/init", headers=headers).status_code == 401
+    assert client.get("/api/videos").status_code == 401

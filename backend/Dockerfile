@@ -19,7 +19,7 @@ COPY alembic /app/backend/alembic
 ARG BACKEND_EXTRAS=local-ml
 RUN pip install --no-cache-dir -e ".[${BACKEND_EXTRAS}]"
 
-RUN useradd -m appuser && chown -R appuser:appuser /app
+RUN useradd -m appuser && mkdir -p /home/appuser/.cache/huggingface && chown -R appuser:appuser /app /home/appuser/.cache
 USER appuser
 
 EXPOSE 8080

@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.db.models import ProcessingJob, VideoAsset
 from app.db.session import get_db
 from app.queue.publisher import publish_processing_job
-from app.storage import get_object_store
+from app.storage import get_object_store, uses_signed_storage
 from app.storage.local_store import UnsafeStorageKey
 from app.workers.tasks import run_pipeline
 
@@ -79,10 +79,6 @@ def _safe_filename(filename: str | None) -> str:
     return safe[:_MAX_SAFE_FILENAME_LEN]
 
 
-def _is_gcs_backend() -> bool:
-    return settings.storage_backend == "gcs"
-
-
 def _build_storage_key(filename: str | None) -> tuple[str, str]:
     """Return ``(video_uuid_hex, storage_key)`` for a fresh upload."""
     safe_name = _safe_filename(filename)
@@ -103,7 +99,7 @@ def _generate_upload_url(
     """
     store = get_object_store()
     try:
-        if _is_gcs_backend():
+        if uses_signed_storage():
             return store.generate_signed_upload_url(
                 storage_key=storage_key,
                 content_type=content_type,
@@ -254,10 +250,10 @@ async def local_direct_put(storage_key: str, request: Request, _auth: RequireAdm
     ``originals/`` prefix and contain no ``..`` / absolute / backslash
     segments. ``LocalStore`` enforces the same invariants defensively.
     """
-    if _is_gcs_backend():
+    if uses_signed_storage():
         raise HTTPException(
             status_code=400,
-            detail="Use the signed GCS URL for direct uploads",
+            detail="Use the signed storage URL for direct uploads",
         )
     if not storage_key.startswith(_LOCAL_PUT_KEY_PREFIXES):
         logger.warning("local_direct_put_rejected_prefix storage_key=%s", storage_key)

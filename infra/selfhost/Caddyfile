@@ -1,0 +1,16 @@
+{$API_DOMAIN} {
+    reverse_proxy api:8080
+}
+
+{$MEDIA_DOMAIN} {
+    @media {
+        path /cinetag-media/*
+        method GET HEAD PUT OPTIONS
+    }
+    handle @media {
+        reverse_proxy storage:8333
+    }
+    handle {
+        respond 404
+    }
+}

@@ -8,9 +8,8 @@ from typing import Any
 from fastapi import Request
 from sqlalchemy.orm import Session
 
-from app.core.config import settings
 from app.db.models import FrameSample, VideoAsset
-from app.storage import get_object_store
+from app.storage import get_object_store, uses_signed_storage
 
 logger = logging.getLogger(__name__)
 
@@ -25,10 +24,6 @@ def preview_storage_key(video_id: int) -> str:
     return f"previews/{video_id}/preview.mp4"
 
 
-def _is_gcs_backend() -> bool:
-    return settings.storage_backend == "gcs"
-
-
 def _signed_or_local_url(
     storage_key: str,
     *,
@@ -41,7 +36,7 @@ def _signed_or_local_url(
     if not store.object_exists(storage_key):
         return None
     try:
-        if _is_gcs_backend():
+        if uses_signed_storage():
             return store.generate_signed_url(
                 storage_key,
                 expiration_seconds=expiration_seconds,
@@ -121,7 +116,7 @@ def playback_url_for_video(
     if not store.object_exists(video.storage_key):
         return None
     try:
-        if _is_gcs_backend():
+        if uses_signed_storage():
             return store.generate_signed_url(
                 video.storage_key,
                 expiration_seconds=_PLAYBACK_URL_TTL_SECONDS,

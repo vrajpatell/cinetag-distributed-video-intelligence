@@ -35,6 +35,15 @@ def roles_for_api_key(api_key: str | None) -> set[Role]:
     return roles
 
 
+def permits_request(api_key: str | None, method: str, path: str) -> bool:
+    if (
+        path == "/metrics" and method == "GET" and settings.metrics_api_key and api_key
+        and compare_digest(api_key.encode(), settings.metrics_api_key.encode())
+    ):
+        return True
+    return bool(roles_for_api_key(api_key))
+
+
 def require_roles(*allowed: Role):
     allowed_set = set(allowed)
 
