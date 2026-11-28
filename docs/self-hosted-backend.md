@@ -11,7 +11,7 @@ This deployment runs the production API and worker on a single persistent Linux 
 | Secret Manager and service accounts | Host-managed Compose secrets, application role keys and S3 credentials |
 | Cloud Build, Artifact Registry and deployment identity | BuildKit builds the local image from the checked-out Git commit |
 | HTTPS ingress and media delivery | Caddy handles TLS and forwards signed media range requests to SeaweedFS |
-| Cloud Logging and Monitoring | Container logs with rotation and a private Prometheus scraper |
+| Cloud Logging and Monitoring | Container logs with rotation and a private Prometheus scraper and 5xx and scrape-failure alerts |
 
 The media endpoint serves the original data directly. This installation uses one host and one copy of each named volume. Multi-host failover, geographically distributed edge caching, off-host backups and paging require separate infrastructure. Reusing the legacy GCP workflow is optional.
 

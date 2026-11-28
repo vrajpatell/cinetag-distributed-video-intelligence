@@ -49,6 +49,7 @@ def main():
     })
     upload = descriptor["upload_url"]
     assert upload.startswith(MEDIA + "/cinetag-media/")
+    assert request(upload, method="PUT", data=content[:16], headers=descriptor["required_headers"])[0] == 403
     status, _ = request(upload, method="PUT", data=content, headers=descriptor["required_headers"])
     assert status == 200, ("signed PUT", status)
     video = descriptor["video_id"]

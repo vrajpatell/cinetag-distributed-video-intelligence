@@ -87,9 +87,12 @@ class S3Store:
             ExpiresIn=expiration_seconds,
         )
 
-    def generate_signed_upload_url(self, storage_key, content_type, expires_minutes=15):
+    def generate_signed_upload_url(self, storage_key, content_type, size_bytes, expires_minutes=15):
         return self.signer.generate_presigned_url(
             "put_object",
-            Params={"Bucket": self.bucket, "Key": storage_key, "ContentType": content_type},
+            Params={
+                "Bucket": self.bucket, "Key": storage_key,
+                "ContentType": content_type, "ContentLength": size_bytes,
+            },
             ExpiresIn=expires_minutes * 60,
         )

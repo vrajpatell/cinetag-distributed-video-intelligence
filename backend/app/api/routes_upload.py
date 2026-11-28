@@ -90,6 +90,7 @@ def _build_storage_key(filename: str | None) -> tuple[str, str]:
 def _generate_upload_url(
     storage_key: str,
     content_type: str,
+    size_bytes: int,
     request: Request,
 ) -> str:
     """Generate a v4 signed PUT URL (GCS), or a local-dev PUT target otherwise.
@@ -104,6 +105,7 @@ def _generate_upload_url(
                 storage_key=storage_key,
                 content_type=content_type,
                 expires_minutes=_SIGNED_URL_TTL_MINUTES,
+                **({"size_bytes": size_bytes} if settings.storage_backend == "s3" else {}),
             )
         return str(request.url_for("local_direct_put", storage_key=storage_key))
     except Exception:
@@ -196,6 +198,7 @@ def init_direct_upload(
     upload_url = _generate_upload_url(
         storage_key=storage_key,
         content_type=payload.content_type,
+        size_bytes=payload.size_bytes,
         request=request,
     )
 

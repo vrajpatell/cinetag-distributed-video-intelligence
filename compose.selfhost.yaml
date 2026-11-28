@@ -70,6 +70,11 @@ services:
       WEB_ORIGIN: ${WEB_ORIGIN:?Set WEB_ORIGIN}
     secrets: [s3_secret_key]
     volumes: [media:/data]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8333/readyz]
+      interval: 5s
+      timeout: 4s
+      retries: 30
     logging: *logs
   ollama:
     image: ollama/ollama:0.11.10
@@ -101,7 +106,7 @@ services:
     secrets: [database_password, valkey_password, s3_secret_key, admin_api_key, reviewer_api_key, service_api_key, metrics_api_key]
     depends_on:
       migrate: {condition: service_completed_successfully}
-      storage: {condition: service_started}
+      storage: {condition: service_healthy}
       valkey: {condition: service_healthy}
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/ready', timeout=3)"]
@@ -136,6 +141,7 @@ services:
     secrets: [metrics_api_key]
     volumes:
       - ./infra/selfhost/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/selfhost/alerts.yml:/etc/prometheus/alerts.yml:ro
       - metrics:/prometheus
     logging: *logs
 
