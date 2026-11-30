@@ -4,9 +4,11 @@ import logging
 import os
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import quote, urlsplit, urlunsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 _LOG = logging.getLogger(__name__)
 
@@ -18,13 +20,19 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "CineTag Pipeline"
-    app_env: Literal["local", "gcp"] = "local"
+    app_env: Literal["local", "gcp", "selfhost"] = "local"
 
     gcp_project_id: str = "cinetag-distributed-video"
     gcp_region: str = "us-central1"
 
-    storage_backend: Literal["local", "minio", "gcs"] = "local"
+    storage_backend: Literal["local", "minio", "gcs", "s3"] = "local"
     gcs_bucket_name: str | None = None
+    s3_endpoint_url: str | None = None
+    s3_public_endpoint_url: str | None = None
+    s3_bucket: str = "cinetag-media"
+    s3_region: str = "us-east-1"
+    s3_access_key: str | None = None
+    s3_secret_key: str | None = Field(default=None, repr=False)
     local_storage_dir: str = "/tmp/cinetag-store"
 
     database_backend: str = "postgres"
@@ -42,6 +50,7 @@ class Settings(BaseSettings):
 
     queue_backend: Literal["celery", "pubsub", "redis"] = "celery"
     redis_url: str = "redis://redis:6379/0"
+    valkey_password: str | None = Field(default=None, repr=False)
     broker_url: str | None = None
     result_backend: str | None = None
     worker_pool: str = "solo"
@@ -92,6 +101,7 @@ class Settings(BaseSettings):
     auth_enabled: bool = Field(default=True, validation_alias="AUTH_ENABLED")
     admin_api_key: str | None = Field(default=None, validation_alias="ADMIN_API_KEY")
     reviewer_api_key: str | None = Field(default=None, validation_alias="REVIEWER_API_KEY")
+    metrics_api_key: str | None = Field(default=None, repr=False)
     service_api_key: str | None = Field(default=None, validation_alias="SERVICE_API_KEY")
 
     @property
@@ -99,7 +109,7 @@ class Settings(BaseSettings):
         """Only an explicitly configured local environment may skip authentication."""
         return (
             self.auth_enabled
-            or self.app_env == "gcp"
+            or self.app_env in {"gcp", "selfhost"}
             or bool(os.getenv("K_SERVICE"))
             or os.getenv("RENDER", "").lower() == "true"
         )
@@ -124,6 +134,14 @@ class Settings(BaseSettings):
     def effective_database_url(self) -> str:
         if self.database_url and str(self.database_url).strip():
             return str(self.database_url).strip()
+
+        if self.app_env == "selfhost":
+            if not self.database_password:
+                raise ValueError("APP_ENV=selfhost requires DATABASE_URL or DATABASE_PASSWORD")
+            return URL.create(
+                "postgresql+psycopg", username="cinetag", password=self.database_password,
+                host="postgres", database="cinetag",
+            ).render_as_string(hide_password=False)
 
         if self.app_env == "gcp":
             if not self.cloud_sql_connection_name:
@@ -156,16 +174,26 @@ class Settings(BaseSettings):
         return f"{updated}{sep}{suffix}" if sep else updated
 
     @property
+    def authenticated_redis_url(self) -> str:
+        if not self.valkey_password:
+            return self.redis_url
+        parts = urlsplit(self.redis_url)
+        if parts.username is not None:
+            raise ValueError("Supply Valkey credentials in REDIS_URL or VALKEY_PASSWORD, not both")
+        authority = f":{quote(self.valkey_password, safe='')}@{parts.netloc}"
+        return urlunsplit(parts._replace(netloc=authority))
+
+    @property
     def effective_broker_url(self) -> str:
         if self.broker_url:
             return self.broker_url
-        return self._with_redis_db_index(self.redis_url, 1)
+        return self._with_redis_db_index(self.authenticated_redis_url, 1)
 
     @property
     def effective_result_backend(self) -> str:
         if self.result_backend:
             return self.result_backend
-        return self._with_redis_db_index(self.redis_url, 2)
+        return self._with_redis_db_index(self.authenticated_redis_url, 2)
 
 
 def build_cloudsql_database_url(
@@ -179,7 +207,7 @@ def build_cloudsql_database_url(
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings(_secrets_dir=os.getenv("CINETAG_SECRETS_DIR"))
 
 
 class _SettingsProxy:

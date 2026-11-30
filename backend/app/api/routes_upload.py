@@ -24,7 +24,7 @@ from app.core.config import settings
 from app.db.models import ProcessingJob, VideoAsset
 from app.db.session import get_db
 from app.queue.publisher import publish_processing_job
-from app.storage import get_object_store
+from app.storage import get_object_store, uses_signed_storage
 from app.storage.local_store import UnsafeStorageKey
 from app.workers.tasks import run_pipeline
 
@@ -79,10 +79,6 @@ def _safe_filename(filename: str | None) -> str:
     return safe[:_MAX_SAFE_FILENAME_LEN]
 
 
-def _is_gcs_backend() -> bool:
-    return settings.storage_backend == "gcs"
-
-
 def _build_storage_key(filename: str | None) -> tuple[str, str]:
     """Return ``(video_uuid_hex, storage_key)`` for a fresh upload."""
     safe_name = _safe_filename(filename)
@@ -94,6 +90,7 @@ def _build_storage_key(filename: str | None) -> tuple[str, str]:
 def _generate_upload_url(
     storage_key: str,
     content_type: str,
+    size_bytes: int,
     request: Request,
 ) -> str:
     """Generate a v4 signed PUT URL (GCS), or a local-dev PUT target otherwise.
@@ -103,11 +100,12 @@ def _generate_upload_url(
     """
     store = get_object_store()
     try:
-        if _is_gcs_backend():
+        if uses_signed_storage():
             return store.generate_signed_upload_url(
                 storage_key=storage_key,
                 content_type=content_type,
                 expires_minutes=_SIGNED_URL_TTL_MINUTES,
+                **({"size_bytes": size_bytes} if settings.storage_backend == "s3" else {}),
             )
         return str(request.url_for("local_direct_put", storage_key=storage_key))
     except Exception:
@@ -200,6 +198,7 @@ def init_direct_upload(
     upload_url = _generate_upload_url(
         storage_key=storage_key,
         content_type=payload.content_type,
+        size_bytes=payload.size_bytes,
         request=request,
     )
 
@@ -254,10 +253,10 @@ async def local_direct_put(storage_key: str, request: Request, _auth: RequireAdm
     ``originals/`` prefix and contain no ``..`` / absolute / backslash
     segments. ``LocalStore`` enforces the same invariants defensively.
     """
-    if _is_gcs_backend():
+    if uses_signed_storage():
         raise HTTPException(
             status_code=400,
-            detail="Use the signed GCS URL for direct uploads",
+            detail="Use the signed storage URL for direct uploads",
         )
     if not storage_key.startswith(_LOCAL_PUT_KEY_PREFIXES):
         logger.warning("local_direct_put_rejected_prefix storage_key=%s", storage_key)

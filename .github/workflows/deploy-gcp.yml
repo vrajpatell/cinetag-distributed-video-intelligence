@@ -1,9 +1,7 @@
 name: deploy-gcp
 
-# Triggers a full build + deploy on every push to main, plus a manual button.
+# Legacy GCP deployments can be run explicitly.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 env:

@@ -8,3 +8,5 @@ sample-videos/
 
 __pycache__/
 *.pyc
+
+.env.selfhost

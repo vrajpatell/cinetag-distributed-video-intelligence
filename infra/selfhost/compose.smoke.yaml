@@ -1,0 +1,26 @@
+# Overrides for an isolated, disposable CI project. Use with compose.selfhost.yaml.
+x-test-build: &build
+  context: ./backend
+  args: {BACKEND_EXTRAS: s3}
+x-providers: &providers
+  S3_PUBLIC_ENDPOINT_URL: http://127.0.0.1:18422
+  LLM_PROVIDER: mock
+  EMBEDDING_PROVIDER: mock
+  VISION_PROVIDER: mock
+  TRANSCRIPTION_PROVIDER: mock
+services:
+  api:
+    build: *build
+    environment: *providers
+  migrate:
+    build: *build
+  worker:
+    build: *build
+    environment: *providers
+    depends_on: !override
+      api: {condition: service_healthy}
+  proxy:
+    ports: !override ["127.0.0.1:18421:18421", "127.0.0.1:18422:18422"]
+    environment:
+      API_DOMAIN: http://:18421
+      MEDIA_DOMAIN: http://:18422

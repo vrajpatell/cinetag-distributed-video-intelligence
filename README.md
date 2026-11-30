@@ -4,6 +4,8 @@
 
 ---
 
+For a production backend without a Google Cloud account, use the [self-hosted deployment guide](docs/self-hosted-backend.md).
+
 ## Table of contents
 
 1. [What this project is](#1-what-this-project-is)
