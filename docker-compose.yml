@@ -53,8 +53,9 @@ services:
       FASTER_WHISPER_DEVICE: cpu
       FASTER_WHISPER_COMPUTE_TYPE: int8
       HF_HOME: /models
-      SEMANTIC_SEARCH_BACKEND: python
-      PGVECTOR_ENABLED: "false"
+      SEMANTIC_SEARCH_BACKEND: auto
+      PGVECTOR_ENABLED: "true"
+      EMBEDDING_VECTOR_DIMENSION: "384"
       CORS_ALLOWED_ORIGINS: http://localhost:3000
       AUTH_ENABLED: "false"
     ports: ["8000:8000"]

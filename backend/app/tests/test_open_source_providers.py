@@ -103,3 +103,14 @@ def test_faster_whisper_transcribes_local_audio(monkeypatch, tmp_path):
     assert text == "hello world"
     assert confidence == 0.94
     assert provider == "faster_whisper"
+
+
+def test_default_vector_dimension_matches_all_minilm_and_orm_column(monkeypatch):
+    from app.core.config import Settings
+    from app.db.models import EmbeddingRecord
+
+    monkeypatch.delenv("EMBEDDING_VECTOR_DIMENSION", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.ollama_embedding_model == "all-minilm"
+    assert settings.embedding_vector_dimension == 384
+    assert EmbeddingRecord.__table__.c.embedding_vector.type.dim == 384

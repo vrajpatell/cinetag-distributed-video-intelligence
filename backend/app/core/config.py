@@ -61,7 +61,15 @@ class Settings(BaseSettings):
 
     semantic_search_backend: Literal["auto", "pgvector", "python"] = "auto"
     pgvector_enabled: bool = True
-    embedding_vector_dimension: int = 1536
+    embedding_vector_dimension: int = Field(
+        default=384,
+        ge=1,
+        le=16000,
+        description=(
+            "Size of the pgvector embedding_vector column. 384 matches Ollama all-minilm; "
+            "set 1536 for OpenAI text-embedding-3-small before running migrations."
+        ),
+    )
 
     llm_provider: str = "mock"
     embedding_provider: str = "mock"

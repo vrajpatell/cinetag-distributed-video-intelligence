@@ -92,14 +92,17 @@ Set `PROVIDER_STRICT=true` after the models are installed if jobs should fail in
 
 ## Semantic-search dimension choice
 
-The historical database migration defines a `vector(1536)` column. The lightweight `all-minilm` model emits 384 dimensions, so the local profile deliberately sets:
+The `all-minilm` model emits 384 dimensions. Migration `20261220_04_vector_dimension` sizes the `embedding_vector` column to `EMBEDDING_VECTOR_DIMENSION` (384 by default), copies every 384-dimension embedding from the JSON `embedding` column into it, and rebuilds the HNSW cosine index. The local profile therefore sets:
 
 ```env
-SEMANTIC_SEARCH_BACKEND=python
-PGVECTOR_ENABLED=false
+SEMANTIC_SEARCH_BACKEND=auto
+PGVECTOR_ENABLED=true
+EMBEDDING_VECTOR_DIMENSION=384
 ```
 
-Embeddings are still persisted and semantic search still works through the Python cosine implementation. For a large catalog, add a migration to a 384-dimensional pgvector column before enabling database-side vector search.
+Run `make migrate` after pulling this change. With `auto`, search runs in PostgreSQL and falls back to the Python cosine scan if a query's size does not match the column, for example when Ollama is down and the mock embedder answers.
+
+The JSON `embedding` column is never modified, so the migration loses nothing. If you embed with OpenAI `text-embedding-3-small` instead, set `EMBEDDING_VECTOR_DIMENSION=1536` before migrating; the migration then leaves the column unchanged. To change the size later, set the new value and re-embed with `python -m app.scripts.backfill_embedding_vectors --reembed`, then add a migration that resizes the column.
 
 ## Models are replaceable
 

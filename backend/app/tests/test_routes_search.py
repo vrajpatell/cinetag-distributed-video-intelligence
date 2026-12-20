@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 from app.api.routes_search import Query, semantic
+from app.core.config import settings
 from app.db.models import EmbeddingRecord, GeneratedTag, VideoAsset
 
 
@@ -35,7 +36,7 @@ def _seed_video_with_embedding(
             entity_type="transcript",
             entity_id=1,
             embedding=embedding,
-            embedding_vector=embedding if len(embedding) == 1536 else None,
+            embedding_vector=embedding if len(embedding) == settings.embedding_vector_dimension else None,
             embedding_dimension=len(embedding),
             embedding_provider="mock",
             embedding_model="mock-embedding",
@@ -164,7 +165,7 @@ def test_semantic_search_pgvector_forced_rejects_dimension_mismatch(client, db_s
     monkeypatch.setenv("SEMANTIC_SEARCH_BACKEND", "pgvector")
     get_settings.cache_clear()
     target = embed_text("any")
-    assert len(target) != 1536
+    assert len(target) != settings.embedding_vector_dimension
     _seed_video_with_embedding(
         db_session,
         title="X",
@@ -255,7 +256,7 @@ def test_semantic_search_pgvector_mode_does_not_use_full_scan(monkeypatch):
                 return _FakeQuery([])
             raise AssertionError("Unexpected query signature")
 
-    monkeypatch.setattr(routes_search, "embed_text", lambda _text: [0.1] * 1536)
+    monkeypatch.setattr(routes_search, "embed_text", lambda _text: [0.1] * 384)
     monkeypatch.setattr(
         routes_search,
         "settings",
@@ -263,7 +264,7 @@ def test_semantic_search_pgvector_mode_does_not_use_full_scan(monkeypatch):
             semantic_search_backend="pgvector",
             pgvector_enabled=True,
             app_env="local",
-            embedding_vector_dimension=1536,
+            embedding_vector_dimension=384,
         ),
     )
     monkeypatch.setattr(routes_search.EmbeddingRecord, "embedding_vector", _PgVectorField())
@@ -284,3 +285,51 @@ def test_semantic_search_pgvector_mode_does_not_use_full_scan(monkeypatch):
     assert result
     assert result[0]["title"] == "Vector Film"
     assert fake_db.full_scan_called is False
+
+
+def test_pgvector_query_scores_an_exact_match_as_one(monkeypatch):
+    from app.api import routes_search
+
+    class _Field:
+        def cosine_distance(self, _target):
+            return self
+
+        def isnot(self, _value):
+            return True
+
+        def asc(self):
+            return self
+
+        def label(self, _name):
+            return self
+
+    class _Query:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def join(self, *_args, **_kwargs):
+            return self
+
+        def filter(self, *_args, **_kwargs):
+            return self
+
+        def order_by(self, *_args, **_kwargs):
+            return self
+
+        def limit(self, *_args, **_kwargs):
+            return self
+
+        def all(self):
+            return self._rows
+
+    rows = [
+        (SimpleNamespace(video_id=1, entity_type="transcript", text="exact"), None, 0.0),
+        (SimpleNamespace(video_id=2, entity_type="transcript", text="far"), None, 0.75),
+    ]
+    db = SimpleNamespace(query=lambda *_args: _Query(rows))
+    monkeypatch.setattr(routes_search.EmbeddingRecord, "embedding_vector", _Field())
+
+    best = routes_search._apply_pgvector_query(db, Query(query="q"), [0.1] * 384)
+
+    assert best[1]["score"] == 1.0
+    assert best[2]["score"] == 0.25

@@ -70,7 +70,8 @@ def _apply_pgvector_query(db: Session, q: Query, target: list[float]) -> dict[in
         )
 
     for rec, _video, distance in query.order_by(distance_expr.asc()).limit(500).all():
-        score = 1.0 - float(distance or 1.0)
+        # A distance of 0.0 is a perfect match, so test for None rather than falsiness.
+        score = 1.0 - float(distance) if distance is not None else 0.0
         cur = best.get(rec.video_id)
         if cur is None or score > cur["score"]:
             best[rec.video_id] = {
