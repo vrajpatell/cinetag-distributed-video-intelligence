@@ -13,6 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.config import get_settings
 from app.db.session import Base
 
 try:
@@ -20,7 +21,11 @@ try:
 except ImportError:  # pragma: no cover - used in minimal test envs without pgvector
     Vector = None
 
-_EMBEDDING_VECTOR_TYPE = Vector(1536) if Vector is not None else JSON
+# The column size follows EMBEDDING_VECTOR_DIMENSION, which the
+# 20261220_04 migration also uses, so the ORM and the database agree.
+_EMBEDDING_VECTOR_TYPE = (
+    Vector(get_settings().embedding_vector_dimension) if Vector is not None else JSON
+)
 
 class VideoAsset(Base):
     __tablename__ = "video_assets"

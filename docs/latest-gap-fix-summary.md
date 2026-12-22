@@ -34,6 +34,7 @@ This branch bundles incremental hardening across backend, Terraform, tests, and 
 | `ADMIN_API_KEY` / `REVIEWER_API_KEY` / `SERVICE_API_KEY` | Mutation auth |
 | `QUEUE_BACKEND` | `celery` or `pubsub` |
 | `SEMANTIC_SEARCH_BACKEND` | `auto`, `pgvector`, or `python` |
+| `EMBEDDING_VECTOR_DIMENSION` | pgvector column size: `384` (default, Ollama `all-minilm`) or `1536` (OpenAI `text-embedding-3-small`) |
 | `OTEL_ENABLED` / `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional tracing |
 
 ## Migration steps

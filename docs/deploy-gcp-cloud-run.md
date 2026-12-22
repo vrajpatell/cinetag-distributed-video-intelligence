@@ -107,7 +107,7 @@ Terraform wires most values on Cloud Run. Prefer **Cloud SQL Auth Proxy socket**
 
 Optional: set Terraform `api_ingress` to `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` for private API behind a load balancer; default remains public for demos.
 
-Ensure **pgvector** is enabled on the Cloud SQL database (extension installed once as an admin); use `PGVECTOR_ENABLED=true` (default) and `SEMANTIC_SEARCH_BACKEND=auto` unless operating in pure-Python search mode.
+Ensure **pgvector** is enabled on the Cloud SQL database (extension installed once as an admin); use `PGVECTOR_ENABLED=true` (default) and `SEMANTIC_SEARCH_BACKEND=auto` unless operating in pure-Python search mode. `EMBEDDING_VECTOR_DIMENSION` defaults to 384; if you embed with OpenAI `text-embedding-3-small`, set it to `1536` on the API, worker and migration job **before** running migrations, or migration `20261220_04_vector_dimension` resizes the column to 384 and those vectors fall back to Python search until it is set back.
 
 Frontend requires:
 

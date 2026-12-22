@@ -353,7 +353,7 @@ See [`docs/deploy-vercel.md`](docs/deploy-vercel.md) for the project settings, e
 
 - **Database:** Prefer `CLOUD_SQL_CONNECTION_NAME` + `DATABASE_PASSWORD` (Secret Manager) with `APP_ENV=gcp` instead of a Docker-style `DATABASE_URL`.
 - **Auth:** Set `AUTH_ENABLED=true` and configure `ADMIN_API_KEY` / `REVIEWER_API_KEY` / `SERVICE_API_KEY`; send `X-API-Key` on mutations. Local Docker defaults to `AUTH_ENABLED=false`.
-- **Search:** `SEMANTIC_SEARCH_BACKEND=auto` uses pgvector when dimensions match `embedding_vector_dimension`; otherwise Python JSON search. Use `python -m app.scripts.backfill_embedding_vectors` to populate `embedding_vector` from historical JSON.
+- **Search:** `SEMANTIC_SEARCH_BACKEND=auto` uses pgvector when dimensions match `EMBEDDING_VECTOR_DIMENSION` (default 384, for Ollama `all-minilm`; set 1536 for OpenAI `text-embedding-3-small` before running migrations); otherwise Python JSON search. Use `python -m app.scripts.backfill_embedding_vectors` to populate `embedding_vector` from historical JSON.
 - **Docs:** See [`docs/latest-gap-fix-summary.md`](docs/latest-gap-fix-summary.md) and [`docs/streaming-roadmap.md`](docs/streaming-roadmap.md).
 
 ### Automated (GitHub Actions → GCP)
