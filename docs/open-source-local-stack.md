@@ -102,7 +102,7 @@ EMBEDDING_VECTOR_DIMENSION=384
 
 Run `make migrate` after pulling this change. With `auto`, search runs in PostgreSQL and falls back to the Python cosine scan if a query's size does not match the column, for example when Ollama is down and the mock embedder answers.
 
-The JSON `embedding` column is never modified, so the migration loses nothing. If you embed with OpenAI `text-embedding-3-small` instead, set `EMBEDDING_VECTOR_DIMENSION=1536` before migrating; the migration then leaves the column unchanged. To change the size later, set the new value and re-embed with `python -m app.scripts.backfill_embedding_vectors --reembed`, then add a migration that resizes the column.
+The JSON `embedding` column is never modified, so the migration loses nothing. If you embed with OpenAI `text-embedding-3-small` instead, set `EMBEDDING_VECTOR_DIMENSION=1536` before migrating; the migration then leaves the column unchanged. To change the size later, set the new value, add and run a migration that resizes the column, and only then re-embed with `python -m app.scripts.backfill_embedding_vectors --reembed`. Re-embedding first fails, because the new vectors do not fit the old column size and the backfill rolls back.
 
 ## Models are replaceable
 
